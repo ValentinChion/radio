@@ -3,6 +3,7 @@
 	"version": "0.0.0",
 	"license": "MIT",
 	"type": "module",
+	"packageManager": "pnpm@8.15.9",
 	"bin": {
 		"radio": "dist/cli.js"
 	},
@@ -13,15 +14,23 @@
 		"node": ">=22"
 	},
 	"scripts": {
+		"start": "tsx src/cli.ts",
 		"validate": "tsx scripts/validate.ts",
-		"test": "prettier --check . && node --import tsx --test test/*.test.ts"
+		"test": "prettier --check . && node --import tsx --test 'test/*.test.ts' 'test/*.test.tsx'"
 	},
 	"devDependencies": {
 		"@types/node": "^20.14.0",
+		"@types/react": "^18.3.31",
 		"@vdemedes/prettier-config": "^2.0.1",
+		"ink-testing-library": "^4.0.0",
 		"prettier": "^3.9.5",
 		"tsx": "^4.16.0",
 		"typescript": "^5.5.0"
 	},
-	"prettier": "@vdemedes/prettier-config"
+	"prettier": "@vdemedes/prettier-config",
+	"dependencies": {
+		"ink": "^5.2.1",
+		"ink-text-input": "^6.0.0",
+		"react": "^18.3.1"
+	}
 }
