@@ -20,6 +20,7 @@ const card = (over: Partial<Card> & {id: string}): Card => ({
 	detail: '',
 	line: '',
 	classification: 'dantotsu',
+	score: 10,
 	transcript: '/t.jsonl',
 	startTs: daysAgo(1),
 	endTs: daysAgo(1),

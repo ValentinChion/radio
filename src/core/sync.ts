@@ -98,6 +98,7 @@ export function sync(limit = N, say = articulate): SyncResult {
 				detail: signal.detail,
 				line: said.line,
 				classification: said.kind,
+				score: signal.score,
 				transcript: path,
 				startTs: signal.startTs,
 				endTs: signal.endTs,
