@@ -5,7 +5,8 @@
 // Pur et testé (règle d'or ink.md) : le .tsx ne fait que styler ces moments.
 
 import {DOUTE_RE, REJET_RE, isRejection, short} from './heuristics.ts';
-import type {Turn, ToolUse} from './transcript.ts';
+import {toolUsesById} from './transcript.ts';
+import type {Turn} from './transcript.ts';
 
 export type Moment = {
 	ts: number;
@@ -29,8 +30,7 @@ const quoteOf = (text: string, max = 600) => {
 
 // Les erreurs d'outil de la fenêtre, groupées par cible : « 3 erreurs sur X ».
 function errorMoments(turns: Turn[]): Moment[] {
-	const byId = new Map<string, ToolUse>();
-	for (const turn of turns) for (const use of turn.uses) byId.set(use.id, use);
+	const byId = toolUsesById(turns);
 
 	const groups = new Map<string, {ts: number; count: number; target: string}>();
 	for (const turn of turns) {
