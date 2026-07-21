@@ -1,0 +1,163 @@
+// Lecture des transcripts Claude Code (`~/.claude/projects/**/*.jsonl`).
+//
+// Le format n'est pas documenté et bouge : la règle est de dégrader proprement.
+// Toute ligne qu'on ne comprend pas est ignorée, jamais une exception.
+
+import {homedir} from 'node:os';
+import {join} from 'node:path';
+import {readFileSync, readdirSync, statSync} from 'node:fs';
+
+export type ToolUse = {
+	id: string;
+	name: string;
+	target: string; // fichier édité/lu, ou commande bash — '' si sans objet
+};
+
+export type ToolResult = {
+	id: string;
+	isError: boolean;
+	text: string;
+};
+
+export type Turn = {
+	ts: number; // ms epoch
+	role: 'user' | 'assistant';
+	text: string; // texte utilisateur réel ('' pour un tour sans prose)
+	uses: ToolUse[];
+	results: ToolResult[];
+};
+
+export function projectsDir(): string {
+	return process.env.RADIO_PROJECTS ?? join(homedir(), '.claude', 'projects');
+}
+
+// Le « sujet » d'un appel d'outil : ce autour de quoi la friction tourne.
+function targetOf(name: string, input: Record<string, unknown>): string {
+	const file = input['file_path'] ?? input['notebook_path'] ?? input['path'];
+	if (typeof file === 'string') return file;
+	const command = input['command'];
+	if (typeof command === 'string') return command;
+	const pattern = input['pattern'];
+	if (typeof pattern === 'string') return pattern;
+	return '';
+}
+
+function textOf(content: unknown): string {
+	if (typeof content === 'string') return content;
+	if (!Array.isArray(content)) return '';
+	return content
+		.filter((b: any) => b?.type === 'text' && typeof b.text === 'string')
+		.map((b: any) => b.text as string)
+		.join('\n');
+}
+
+// Bruit de plomberie : ni de la prose utilisateur, ni de la friction.
+function isNoise(text: string): boolean {
+	const t = text.trim();
+	if (t === '') return true;
+	return (
+		t.startsWith('<command-name>') ||
+		t.startsWith('<local-command') ||
+		t.startsWith('Caveat:') ||
+		t.startsWith('<system-reminder>')
+	);
+}
+
+export function parseTranscript(raw: string): Turn[] {
+	const turns: Turn[] = [];
+	for (const line of raw.split('\n')) {
+		if (line.trim() === '') continue;
+		let row: any;
+		try {
+			row = JSON.parse(line);
+		} catch {
+			continue; // ligne tronquée (écriture en cours) — on l'ignore
+		}
+
+		if (row?.type !== 'user' && row?.type !== 'assistant') continue;
+		// ponytail: les sidechains (sous-agents) sont écartées — la friction qui
+		// compte est celle dont l'humain garde un souvenir à réveiller.
+		if (row.isSidechain) continue;
+		const ts = Date.parse(row.timestamp ?? '');
+		if (Number.isNaN(ts)) continue;
+
+		const content = row.message?.content;
+		const uses: ToolUse[] = [];
+		const results: ToolResult[] = [];
+		if (Array.isArray(content)) {
+			for (const block of content) {
+				if (block?.type === 'tool_use' && typeof block.name === 'string') {
+					uses.push({
+						id: String(block.id ?? ''),
+						name: block.name,
+						target: targetOf(block.name, block.input ?? {}),
+					});
+				} else if (block?.type === 'tool_result') {
+					results.push({
+						id: String(block.tool_use_id ?? ''),
+						isError: block.is_error === true,
+						text: textOf(block.content).slice(0, 2000),
+					});
+				}
+			}
+		}
+
+		const text = textOf(content);
+		turns.push({
+			ts,
+			role: row.type,
+			text: isNoise(text) ? '' : text,
+			uses,
+			results,
+		});
+	}
+
+	return turns.sort((a, b) => a.ts - b.ts);
+}
+
+export function readTranscript(path: string): Turn[] {
+	try {
+		return parseTranscript(readFileSync(path, 'utf8'));
+	} catch {
+		return [];
+	}
+}
+
+export type TranscriptFile = {
+	path: string;
+	project: string;
+	mtime: number;
+	size: number;
+};
+
+export function listTranscripts(dir = projectsDir()): TranscriptFile[] {
+	const out: TranscriptFile[] = [];
+	let projects: string[] = [];
+	try {
+		projects = readdirSync(dir);
+	} catch {
+		return out;
+	}
+
+	for (const project of projects) {
+		let files: string[] = [];
+		try {
+			files = readdirSync(join(dir, project));
+		} catch {
+			continue;
+		}
+
+		for (const file of files) {
+			if (!file.endsWith('.jsonl')) continue;
+			const path = join(dir, project, file);
+			try {
+				const s = statSync(path);
+				out.push({path, project, mtime: s.mtimeMs, size: s.size});
+			} catch {
+				continue;
+			}
+		}
+	}
+
+	return out;
+}
