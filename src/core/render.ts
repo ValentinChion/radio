@@ -7,12 +7,8 @@
 // ont réussi). C'est ça qui rend l'appel modèle bon marché.
 
 import {basename} from 'node:path';
+import {hhmm} from './present.ts';
 import type {Turn} from './transcript.ts';
-
-const clock = (ts: number) => {
-	const d = new Date(ts);
-	return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
 
 const squash = (text: string, max: number) => {
 	const one = text.replace(/\s+/g, ' ').trim();
@@ -41,7 +37,7 @@ export function renderTranscript(
 	for (const turn of turns) {
 		const who = turn.role === 'user' ? 'vous' : 'claude';
 		if (turn.text !== '')
-			lines.push(`[${clock(turn.ts)}] ${who}: ${squash(turn.text, prose)}`);
+			lines.push(`[${hhmm(turn.ts)}] ${who}: ${squash(turn.text, prose)}`);
 
 		for (const use of turn.uses) {
 			const t = shortTarget(use.name, use.target);

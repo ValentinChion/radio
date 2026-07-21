@@ -90,6 +90,14 @@ export function receiptWindow(
 	return turns.slice(Math.max(0, first - pad), last + 1 + pad);
 }
 
+// L'heure d'un instant, « hh:mm », zéro-paddée. Le format du reçu et du rendu
+// compact — un seul endroit, pour que le .tsx ne recalcule rien (règle d'or).
+export function hhmm(ts: number): string {
+	const d = new Date(ts);
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 // La date d'une carte, lisible : « il y a 3 j », « aujourd'hui ». Le rappel a
 // besoin du quand autant que du quoi.
 export function ago(ts: number, now: number): string {
