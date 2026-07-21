@@ -1,0 +1,98 @@
+
+========================================================================
+/Users/valentinchion/.claude/projects/-Users-valentinchion-src-b2b-portal-pro/285428d3-8ad1-41fc-a9cb-a3da241de6e3.jsonl  (356 tours, 26445 car.)
+
+**1. Oui.** Deux points méritent une rétrospective : (a) le bug initial `comments[0]` pour détecter la dernière note SAV — supposait un ordre qu'IFS ne garantit pas, jamais couvert par un test ; (b) la découverte que `EditableCaseDetail.test.tsx` (et tout `CaseDetail/**`) est exclu de vitest.workspace.ts depuis le 16 juin sans justification écrite — les tests ajoutés dans cette session pour ce composant ne tournent donc jamais en CI.
+
+**2. En une ligne :** une exclusion de test silencieuse et non documentée a laissé un composant sans filet, masquant potentiellement d'autres régressions non détectées depuis un mois.
+
+**3. Signature structurelle :** la question directe de l'utilisateur « Why does it not run? » est le seul signal visible — Claude n'a rien signalé spontanément avant, et une fois découvert, l'exclusion a été laissée en l'état (`git checkout -- vitest.workspace.ts`) plutôt que corrigée ou même actée dans un ticket.
+
+========================================================================
+/Users/valentinchion/.claude/projects/-Users-valentinchion-src-theodo-try-projects-brain/edc0fad2-3e1d-44a5-838c-c349fc39b3e9.jsonl  (303 tours, 19845 car.)
+
+Matière à rétrospective : oui — le changelog publié en 0.1.0 a été écrit *avant* d'auditer les commits réels, et s'est révélé faux (la moitié du contenu daté "0.1.0" avait en fait été livrée après le publish npm). Corrigé seulement quand l'utilisateur a demandé un audit a posteriori.
+
+Signature structurelle : aucune erreur d'outil ni "fix" commit — l'écart n'est visible qu'au sens : la question de l'utilisateur "Are you able to analyze what was dev since 0.1.0" révèle en creux que le changelog initial n'avait jamais été vérifié contre l'historique git, seulement contre la mémoire de session.
+
+========================================================================
+/Users/valentinchion/.claude/projects/-Users-valentinchion-src-b2b-portal-pro/7c5207cf-f517-4987-a25c-89633a412903.jsonl  (164 tours, 11971 car.)
+
+**1.** Oui : le composant `SelectorDropdown` a été livré sans confrontation préalable aux critères d'acceptation, provoquant une découverte séquentielle des trous (pastille, état vide, max-height, complexité lint) étalée sur toute la journée au lieu d'un audit AC en amont.
+
+**2.** Motif nommé : "construire puis comparer au spec" plutôt que "comparer au spec puis construire" — chaque manque devient une micro-tâche de rattrapage a posteriori.
+
+**3.** Signature visible dans la cadence des messages utilisateur eux-mêmes ("Implémente la pastille", "Fais un état vide du coup", "Ajoute la hauteur max") plutôt que dans des erreurs d'outil — sauf un signe annexe : la session `recallNumbersResponse` a mobilisé ~9 commandes (dont un fichier `src/__probe.ts` créé dans le repo) pour prouver que la question posée était en fait un faux problème (le type n'était pas `any`).
+
+========================================================================
+/Users/valentinchion/.claude/projects/-Users-valentinchion-src-theodo-try-projects-portfolio/8c7363d9-e8e8-4936-bc17-0eef0d61d01c.jsonl  (156 tours, 5805 car.)
+
+**Oui.** La question « accent color / langue » a fait basculer une simple recréation de design en décision d'architecture i18n complète (toggle en/fr, tout traduit, persistance du choix) — accepté en deux questions de suivi sans point de contrôle explicite sur le coût que ça ajoute.
+
+**Signature structurelle :** rien de bruyant — pas de remarque utilisateur, pas de commit "fix". Seulement visible au sens : les deux `AskUserQuestion` de relance juste après la question langue, et un `Bash cat ... Exit code 1` juste avant `Write MEMORY.md` (probablement la vérification anti-duplicat des mémoires) qui échoue et n'est jamais rejoué.
+
+========================================================================
+/Users/valentinchion/.claude/projects/-Users-valentinchion-src-theodo-try-projects-portfolio/7334ee33-f56e-42a8-9b57-b734f482f013.jsonl  (231 tours, 11767 car.)
+
+**1-2.** Oui : l'implémentation responsive a cassé le rendu desktop existant (hero FR à 1280px, puis un souci à 768px) — des régressions sur du code qui marchait déjà, invisibles tant qu'on ne vérifiait pas visuellement chaque breakpoint un par un plutôt que de raisonner la classe Tailwind a priori.
+
+**3.** Signature visible : la boucle screenshot → `Edit Home.tsx` → rebuild → screenshot répétée deux fois (1280 puis 768), plus en fin de session une correction utilisateur sur `tools.ts` (instructions d'install obsolètes) qui déclenche une tool_use_error "file modified since read" — signe que cette partie du contenu n'avait pas été revue pendant le sprint responsive.
+
+========================================================================
+/Users/valentinchion/.claude/projects/-Users-valentinchion-src-theodo-scripts/7ee92e53-7258-420f-b360-17ac3130bb74.jsonl  (136 tours, 8792 car.)
+
+1. Oui : les critères métier (diplôme IUT/DUT/BTS non trackable, seuil 4 ans d'XP, périmètre Paris) ont été livrés par vagues après coup plutôt que cadrés dans le brief initial, forçant à retoucher un échantillon déjà filtré/trié/tronqué à 75 — et ça a aussi déterré un bug dormant réel dans deux scripts existants (`.filter(matchesExperienceFilter)` passant l'index comme `minYears`).
+2. En une ligne : le cadrage des critères de filtrage arrive en continu au fil de la conversation plutôt que d'être posé une fois pour toutes en amont.
+3. Signature : le message "J'ai complètement oublié : il faut 4 ans d'XP minimum" surgissant après un dry-run déjà validé, plus deux requêtes interrompues par l'utilisateur (école/diplôme, puis Paris) — aucune erreur d'outil, seulement visible dans l'enchaînement des tours.
+
+========================================================================
+/Users/valentinchion/.claude/projects/-Users-valentinchion-src-cowork-data/92608982-03a2-4f4d-bbcb-487d47e0d92d.jsonl  (198 tours, 20473 car.)
+
+**1. Oui.** Le bug du "self-test" de `isEmptyRow` : le parseur a été validé par un test écrit par l'IA elle-même, qui passait — mais l'heuristique "ligne vide = tout vide" ne tenait pas compte d'une colonne case-à-cocher qui renvoie `FALSE` même sur les lignes réellement vides.
+
+**2.** Le vrai enjeu : un self-test qui passe ne garantit rien s'il ne couvre pas le cas limite réel des données — ici 55 lignes fantômes sur 69 collectées, détectées seulement par une vérification manuelle a posteriori, pas par le garde-fou censé les attraper.
+
+**3. Signature structurelle** : aucune erreur d'outil ni remarque de l'utilisateur — invisible sauf au sens. Seuls indices : 3 `Edit` supplémentaires après le "✅ testé", suppression du fichier historisé produit par le run buggé (`rm -f sheet_cockpit_freelance_...json`), et un self-test réécrit pour inclure explicitement le cas piégeux après coup.
+
+========================================================================
+/Users/valentinchion/.claude/projects/-Users-valentinchion-src-theodo-try-projects/5e76d998-4d80-42e2-bb7d-5ef51d042f2b.jsonl  (92 tours, 13656 car.)
+
+**Oui** — matière à rétrospective, mais pas un bug : le modèle d'interaction a été repensé deux fois dans la même session (commande CLI ponctuelle → TUI modal à raccourcis vim-like → barre de saisie permanente façon Claude Code) avant de converger, alors que le brainstorming initial aurait pu creuser plus tôt "quel outil connais-tu déjà par cœur" plutôt que de proposer des paradigmes que l'utilisateur a dû rejeter deux fois.
+
+**Signature structurelle visible** : deux `Edit` successifs sur le même fichier de spec pour changer le modèle de touches, précédés chacun d'un rejet explicite de l'utilisateur ("je sais pas si la commande est top", "on peut faire comme claude code") — donc traçable dans les actions, pas seulement dans le sens.
+
+========================================================================
+/Users/valentinchion/.claude/projects/-Users-valentinchion-src-theodo-try-projects/f6280795-c78c-4967-9935-41b57c55a8de.jsonl  (144 tours, 25070 car.)
+
+**1-2.** Oui : Claude a répété un même travers — affirmer une contrainte technique (comportement de `SessionEnd`, coût API, « pureté » de brain) avant de la vérifier, ce qui a forcé plusieurs reprises de design en cours de route.
+**3.** Signature surtout textuelle, pas outillée : les auto-corrections de Claude (« je vous dois une correction », « j'ai déjà été brûlé à deviner sur SessionEnd », « j'ai over-built ») suivies d'un Agent de vérification tardif, plus deux recadrages francs de l'utilisateur (« pourquoi tu parles de brain », la correction kaizen sur la semaine « calme »).
+
+========================================================================
+/Users/valentinchion/.claude/projects/-Users-valentinchion-src-cowork-data/1b017e0d-b8dd-4a47-9b03-8134fb6192ea.jsonl  (74 tours, 11324 car.)
+
+**1-2.** Oui : la vraie matière n'est pas le tâtonnement (fluide ici) mais le fait que Claude a verrouillé une recommandation d'hébergement (repo privé + GH Actions) avant de demander si l'utilisateur avait déjà ses propres pistes — l'interview aurait dû éliciter les contraintes/options existantes avant de proposer un choix figé.
+
+**3.** Signature visible : un tool call `AskUserQuestion` explicitement rejeté ("user doesn't want to proceed... STOP"), suivi d'une interruption où l'utilisateur liste lui-même deux options d'hébergement (GH Pages+Action vs n8n+Gsheet) que Claude n'avait pas anticipées — le design a ensuite dû repartir de zéro sur "séparer les 3 jobs" pour les réconcilier.
+
+========================================================================
+/Users/valentinchion/.claude/projects/-Users-valentinchion-src-b2b-portal-pro--claude-worktrees-distracted-curran-f8f030/460356fc-1caf-4b98-963f-56cef4385ce5.jsonl  (126 tours, 7469 car.)
+
+1. Oui — le PR pagination (#8697) a été mergé sans garde-fou sur `page` : NaN/négatif remontait jusqu'à l'IFS en `skip: NaN`, et le clamp n'existait que côté front, jamais répliqué côté API ; plus du boilerplate shadcn (`PaginationPrevious`/`Next`) jamais nettoyé après génération.
+2. Une ligne : la revue de code a laissé passer un manque de validation d'input sur un endpoint public, découvert seulement a posteriori par un kaizen automatisé.
+3. Signature structurelle : aucun commit "fix" ni erreur — visible uniquement dans l'asymétrie frontend/backend du clamp, et dans la collision avec une branche `kaizen/2026-06-16` déjà créée plus tôt le même jour (signe que le kaizen tourne plusieurs fois sans se coordonner entre exécutions).
+
+========================================================================
+/Users/valentinchion/.claude/projects/-Users-valentinchion/4d6a50d9-dba0-4489-be75-5706acf697e3.jsonl  (64 tours, 7251 car.)
+
+**1.** Oui — il y a un vrai sujet, indépendant de la galère d'accès aux outils.
+**2.** Claude a affirmé son calcul NPS avec confiance avant de pouvoir le vérifier contre la source de vérité (le gsheet), et c'est finalement l'utilisateur qui a lui-même reconfiguré le graphique Notion pendant que Claude cherchait encore comment lire le fichier externe.
+**3.** Signature : deux "Tu es sur de toi ?" consécutifs de l'utilisateur, une interruption ("Recommence"), une chaîne d'échecs d'outils (rate_limited, not_found, socket fermé, validation_error) sur Drive/Chrome, et l'écart avec le gsheet original resté non résolu faute d'accès (fichier non partagé) — donc une vérification externe jamais bouclée.
+
+========================================================================
+/Users/valentinchion/.claude/projects/-Users-valentinchion-interviews-test-hokla-aphp-js-paul-louyot/72adc6f0-c37b-46f5-a17c-4a51f12e6cc8.jsonl  (37 tours, 5637 car.)
+
+Pas de skill à invoquer ici : c'est une question d'analyse, pas une tâche de code.
+
+1. Oui : la même erreur de frontière (`useBefore = 0`) est tranchée dans deux sens différents selon le type de médicament (vin → accéléré, autres → normal), signe d'une logique de péremption dupliquée plutôt que centralisée.
+2. Le "0" n'est pas un trou de couverture mais une incohérence de spécification jamais réconciliée entre les types de drogue, faute d'un `isExpired()` unique.
+3. Signature structurelle : 3 tests échouant pour une seule cause racine + le propre récit du candidat qui admet avoir voulu extraire `isExpired()` sans l'avoir fait — visible dans le code et les tests, pas dans des erreurs d'outil ou éditions répétées (ici Claude évalue, il ne code pas).
