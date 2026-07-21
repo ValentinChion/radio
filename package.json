@@ -1,0 +1,27 @@
+{
+	"name": "radio-tui",
+	"version": "0.0.0",
+	"license": "MIT",
+	"type": "module",
+	"bin": {
+		"radio": "dist/cli.js"
+	},
+	"files": [
+		"dist"
+	],
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"validate": "tsx scripts/validate.ts",
+		"test": "prettier --check . && node --import tsx --test test/*.test.ts"
+	},
+	"devDependencies": {
+		"@types/node": "^20.14.0",
+		"@vdemedes/prettier-config": "^2.0.1",
+		"prettier": "^3.9.5",
+		"tsx": "^4.16.0",
+		"typescript": "^5.5.0"
+	},
+	"prettier": "@vdemedes/prettier-config"
+}
