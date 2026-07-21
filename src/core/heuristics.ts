@@ -97,7 +97,7 @@ function bursts(ts: number[]): number {
 	return n;
 }
 
-const short = (target: string) =>
+export const short = (target: string) =>
 	target.includes('/') ? basename(target) : target.slice(0, 40);
 
 // Le sujet d'une commande bash : ses premiers mots. Deux `npm test -- -t foo` /
@@ -251,7 +251,7 @@ function detectSpinning(turns: Turn[]): Signal[] {
 // la machine, c'est la réaction de l'humain. Il doute, il corrige, il refuse.
 // Ces motifs restent volontairement grossiers — un faux positif ne fait que
 // classer un peu haut, il ne filtre rien.
-const DOUTE_RE =
+export const DOUTE_RE =
 	/\b(pourquoi|why|t'?es s[ûu]r|es-tu s[ûu]r|are you sure|en fait|actually|j'ai oubli[ée]|i forgot|recommence|redo|non[,. ]|nope|c'est faux|that's wrong|ça marche pas|doesn'?t work)\b/i;
 
 // L'utilisateur reprend la main tout de suite après un tour d'outils : il a
@@ -288,9 +288,9 @@ function detectDoute(turns: Turn[]): Signal[] {
 }
 
 // Un refus n'est pas une panne d'outil : c'est le signal le plus net qu'on ait.
-const REJET_RE = /the user doesn'?t want|\[request interrupted by user/i;
+export const REJET_RE = /the user doesn'?t want|\[request interrupted by user/i;
 
-const isRejection = (turn: Turn) =>
+export const isRejection = (turn: Turn) =>
 	turn.results.some(r => REJET_RE.test(r.text)) ||
 	(turn.role === 'user' && REJET_RE.test(turn.text));
 
