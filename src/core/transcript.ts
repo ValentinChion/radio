@@ -51,16 +51,25 @@ function textOf(content: unknown): string {
 		.join('\n');
 }
 
-// Bruit de plomberie : ni de la prose utilisateur, ni de la friction.
+// Bruit de plomberie : ni de la prose utilisateur, ni de la friction. Les slash-
+// commands et l'injection de skills apparaissent comme des tours « user » — ce
+// sont des balises ou des préambules, pas ce que l'humain a tapé. Non filtrés,
+// ils polluent les reçus ET gonflent les détecteurs de faux doutes.
+const NOISE_PREFIXES = [
+	'<command-message>',
+	'<command-name>',
+	'<local-command',
+	'<system-reminder>',
+	'<task-notification>',
+	'<user-prompt-submit-hook',
+	'Caveat:',
+	'Base directory for this skill:',
+];
+
 function isNoise(text: string): boolean {
 	const t = text.trim();
 	if (t === '') return true;
-	return (
-		t.startsWith('<command-name>') ||
-		t.startsWith('<local-command') ||
-		t.startsWith('Caveat:') ||
-		t.startsWith('<system-reminder>')
-	);
+	return NOISE_PREFIXES.some(p => t.startsWith(p));
 }
 
 export function parseTranscript(raw: string): Turn[] {
