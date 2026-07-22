@@ -5,6 +5,7 @@
 // Un signal minuscule est émis quand même ; il ne gagnera simplement jamais.
 
 import {basename} from 'node:path';
+import {toolUsesById} from './transcript.ts';
 import type {Turn, ToolUse} from './transcript.ts';
 
 export type SignalKind =
@@ -130,8 +131,7 @@ function useKey(use: ToolUse): string {
 }
 
 function detectErrors(turns: Turn[]): Signal[] {
-	const byId = new Map<string, ToolUse>();
-	for (const turn of turns) for (const use of turn.uses) byId.set(use.id, use);
+	const byId = toolUsesById(turns);
 
 	const points: Point[] = [];
 	for (const turn of turns) {

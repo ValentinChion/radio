@@ -50,6 +50,10 @@ const stripFences = (text: string): string => {
 
 export type Drafter = (heuristic: string, rendered: string) => string | null;
 
+// Le contexte donné au modèle : le crochet mémoire + le signal + la session.
+const heuristicOf = (card: Card): string =>
+	`${card.classification} · ${card.detail} · crochet : ${card.line}`;
+
 const defaultDraft: Drafter = (heuristic, rendered) => {
 	const raw = runClaude(
 		PROMPT,
@@ -89,14 +93,9 @@ export function draftDantotsu(
 		{code: true, error: 1500, prose: 1000},
 	);
 	if (rendered.trim() === '') return null;
-	const heuristic = `${card.classification} · ${card.detail} · crochet : ${card.line}`;
-	const body = say(heuristic, rendered);
+	const body = say(heuristicOf(card), rendered);
 	return body ? header(card) + body + '\n' : null;
 }
-
-// Le contexte donné au modèle : le crochet mémoire + le signal + la session.
-const heuristicOf = (card: Card): string =>
-	`${card.classification} · ${card.detail} · crochet : ${card.line}`;
 
 export type StreamingDrafter = (
 	heuristic: string,

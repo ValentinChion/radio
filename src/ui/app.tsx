@@ -19,6 +19,7 @@ import {
 	densityBar,
 	draftSteps,
 	glyph,
+	hhmm,
 	projectOf,
 	rankCards,
 	receiptWindow,
@@ -197,11 +198,6 @@ function TableView({
 		</Box>
 	);
 }
-
-const hhmm = (ts: number) => {
-	const d = new Date(ts);
-	return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
 
 const momentColor = (m: Moment): string => {
 	if (m.label === 'au départ') return FILM.dim;
@@ -701,8 +697,9 @@ function App({autoSync = true}: {autoSync?: boolean}) {
 		}
 	};
 	const readCost = (card: Card): number | null => {
-		const n = Number(readFileSafe(costPath(card)));
-		return readFileSafe(costPath(card)) !== '' && Number.isFinite(n) ? n : null;
+		const raw = readFileSafe(costPath(card));
+		const n = Number(raw);
+		return raw !== '' && Number.isFinite(n) ? n : null;
 	};
 
 	// Le watcher a vu bouger un fichier du brouillon actif : on relit celui qui
