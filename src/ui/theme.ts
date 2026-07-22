@@ -18,6 +18,9 @@ export const FATE_COLOR = {
 	pourrie: FILM.ash,
 } as const;
 
+// L'image latente qui se forme : le spinner de la révélation en cours.
+export const SPINNER = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
+
 // Cadre au trait fin, comme la bordure d'une plaque sur le négatoscope.
 export const PLATE = {
 	tl: '╭',

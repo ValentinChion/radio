@@ -2,8 +2,8 @@
 // tout le calcul est dans core/present.ts, core/score.ts, core/render.ts.
 
 import {spawn} from 'node:child_process';
-import {mkdirSync, watch} from 'node:fs';
-import {useEffect, useMemo, useState} from 'react';
+import {existsSync, mkdirSync, readFileSync, watch} from 'node:fs';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {Box, Text, useApp, useInput, useStdout, render} from 'ink';
 import TextInput from 'ink-text-input';
 import {radioDir} from '../core/store.ts';
@@ -12,20 +12,35 @@ import {score as computeScore, type Score} from '../core/score.ts';
 import {loadAudit, type AuditReport} from '../core/audit.ts';
 import {readTranscript} from '../core/transcript.ts';
 import {salientMoments, type Moment} from '../core/receipt.ts';
+import {draftPath, partPath, costPath, errPath} from '../core/dantotsu.ts';
 import {
 	ago,
 	clip,
 	densityBar,
+	draftSteps,
 	glyph,
 	projectOf,
 	rankCards,
 	receiptWindow,
+	tailLines,
 	viewport,
+	type DraftPhase,
 	type Row,
+	type Step,
 } from '../core/present.ts';
-import {FATE_COLOR, FILM, PLATE} from './theme.ts';
+import {FATE_COLOR, FILM, PLATE, SPINNER} from './theme.ts';
 
-type View = 'table' | 'receipt' | 'health';
+type View = 'table' | 'receipt' | 'health' | 'draft';
+
+// L'état de la plaque en cours de révélation. La phase se déduit des fichiers de
+// ~/.radio (`.part` → rédaction, `.md` → prêt, `.err` → échec).
+type DraftState = {
+	card: Card;
+	phase: DraftPhase;
+	body: string;
+	cost: number | null;
+	err: string;
+};
 
 type Data = {rows: Row[]; score: Score; audit: AuditReport | null};
 
@@ -371,6 +386,129 @@ function Health({
 	);
 }
 
+const STEP_COLOR = {
+	done: FILM.accent,
+	active: FILM.signal,
+	pending: FILM.chrome,
+	failed: FILM.warn,
+} as const;
+
+// Le fil de la révélation : analyse ▸ rédaction ▸ prêt. L'étape active pulse (le
+// spinner de la plaque qui se développe).
+function StepFil({steps, spinner}: {steps: Step[]; spinner: string}) {
+	const g = (s: Step): string =>
+		s.state === 'done'
+			? '✓'
+			: s.state === 'failed'
+				? '✗'
+				: s.state === 'active'
+					? spinner
+					: '○';
+	return (
+		<Box>
+			{steps.map((s, i) => (
+				<Box key={s.label}>
+					{i > 0 ? <Text color={FILM.chrome}>{'  ▸  '}</Text> : null}
+					<Text color={STEP_COLOR[s.state]} bold={s.state === 'active'}>
+						{g(s)} {s.label}
+					</Text>
+				</Box>
+			))}
+		</Box>
+	);
+}
+
+// La plaque qui se révèle : le brouillon s'écrit en direct dans le cadre. On lit
+// par la luminance — l'image en signal, la tête d'écriture ▏ en accent (le froid
+// unique). Auto-follow : on colle à la queue, jamais de défilement.
+function DraftView({
+	dstate,
+	spinner,
+	width,
+	height,
+}: {
+	dstate: DraftState;
+	spinner: string;
+	width: number;
+	height: number;
+}) {
+	const {card, phase, body, cost, err} = dstate;
+	// Cadre fixe autour de la plaque : bandeau + filet + étapes + bordures + pied.
+	const cap = Math.max(3, height - 13);
+	const {lines, hidden} = tailLines(body, cap, width - 2);
+	const meta = `${projectOf(card.transcript)} · densité ${Math.round(
+		card.score ?? 0,
+	)} · ${ago(card.startTs, Date.now())}`;
+
+	return (
+		<Box flexDirection="column">
+			<Text color={FILM.signal} bold>
+				◆ {clip(card.line, width - 2)}
+			</Text>
+			<Text color={FILM.dim}>{clip(meta, width)}</Text>
+			{card.dantotsuUrl ? (
+				<Text color={FILM.accent}>
+					⇢ déjà lié : {clip(card.dantotsuUrl, width - 12)}
+				</Text>
+			) : null}
+
+			<Box marginTop={1}>
+				<Rule width={width} label="RÉVÉLATION" />
+			</Box>
+			<Box justifyContent="space-between">
+				<StepFil steps={draftSteps(phase)} spinner={spinner} />
+				<Text color={phase === 'prêt' ? FILM.accent : FILM.chrome}>
+					{phase === 'prêt' && cost !== null
+						? `$${cost.toFixed(4)}`
+						: phase === 'échec'
+							? '—'
+							: 'sonnet'}
+				</Text>
+			</Box>
+
+			{phase === 'échec' ? (
+				<Box marginTop={1}>
+					<Text color={FILM.warn}>
+						{clip(err || 'échec de la rédaction', width)}
+					</Text>
+				</Box>
+			) : (
+				<Box
+					marginTop={1}
+					flexDirection="column"
+					paddingX={1}
+					width={width}
+					borderStyle="round"
+					borderColor={FILM.chrome}
+				>
+					{hidden > 0 ? (
+						<Text color={FILM.chrome}>
+							⋮ {hidden} ligne{hidden > 1 ? 's' : ''} plus haut
+						</Text>
+					) : null}
+					{lines.length === 0 ? (
+						<Text color={FILM.dim}>analyse de la session…</Text>
+					) : (
+						lines.map((l, i) => (
+							<Box key={i}>
+								<Text
+									color={l.startsWith('>') ? FILM.dim : FILM.signal}
+									bold={l.startsWith('##')}
+								>
+									{l}
+								</Text>
+								{i === lines.length - 1 && phase === 'rédaction' ? (
+									<Text color={FILM.accent}>▏</Text>
+								) : null}
+							</Box>
+						))
+					)}
+				</Box>
+			)}
+		</Box>
+	);
+}
+
 function Footer({
 	view,
 	flash,
@@ -383,7 +521,9 @@ function Footer({
 	const keys =
 		view === 'table'
 			? '↑↓ · ⏎ reçu · b brouillon · c clore · h santé · s/a jobs · r ↻ · q ✕'
-			: 'échap retour · q ✕';
+			: view === 'draft'
+				? 'r régénère · c lier · échap retour · q ✕'
+				: 'échap retour · q ✕';
 	return (
 		<Box marginTop={1} flexDirection="column">
 			<Rule width={width} />
@@ -438,6 +578,12 @@ function App({autoSync = true}: {autoSync?: boolean}) {
 	const [flash, setFlash] = useState('');
 	const [mode, setMode] = useState<'nav' | 'input'>('nav');
 	const [draft, setDraft] = useState('');
+	const [dstate, setDstate] = useState<DraftState | null>(null);
+	const [spin, setSpin] = useState(0);
+	// Le watcher est monté une fois ; il lit le brouillon actif via ce ref, jamais
+	// via une closure figée sur le premier render.
+	const dstateRef = useRef<DraftState | null>(null);
+	dstateRef.current = dstate;
 
 	const reload = () => setData(load());
 	const rows = data.rows;
@@ -466,12 +612,21 @@ function App({autoSync = true}: {autoSync?: boolean}) {
 		return () => clearTimeout(t);
 	}, [flash]);
 
+	// L'image latente pulse tant que la plaque se développe.
+	useEffect(() => {
+		if (view !== 'draft') return;
+		if (dstate?.phase !== 'analyse' && dstate?.phase !== 'rédaction') return;
+		const t = setInterval(() => setSpin(s => (s + 1) % SPINNER.length), 120);
+		return () => clearInterval(t);
+	}, [view, dstate?.phase]);
+
 	// On surveille ~/.radio : rafraîchir quand les cartes/l'audit atterrissent,
 	// signaler quand un brouillon de dantotsu est prêt. Et à l'ouverture (si
 	// autoSync) on révèle la plaque — le watermark fait que ce seul passage
 	// rattrape tout ce qui s'est accumulé, pas besoin de launchd.
 	useEffect(() => {
 		let timer: ReturnType<typeof setTimeout>;
+		let dTimer: ReturnType<typeof setTimeout>;
 		let watcher: ReturnType<typeof watch> | undefined;
 		try {
 			mkdirSync(radioDir(), {recursive: true});
@@ -479,8 +634,14 @@ function App({autoSync = true}: {autoSync?: boolean}) {
 				if (file === 'cards.json' || file === 'audit.json') {
 					clearTimeout(timer); // l'écriture atomique (tmp+rename) fait deux événements
 					timer = setTimeout(reload, 300);
-				} else if (file && /^dantotsu-.*\.md$/.test(file)) {
-					setFlash('brouillon de dantotsu prêt · collé dans le presse-papier');
+				} else if (file && file.startsWith('dantotsu-')) {
+					// Un fichier du brouillon a bougé : si c'est celui de la carte
+					// affichée, on relit sa phase. Le reste (autres cartes) est ignoré.
+					const dc = dstateRef.current?.card;
+					if (!dc || !file.startsWith(`dantotsu-${dc.kind}-${dc.startTs}`))
+						return;
+					clearTimeout(dTimer);
+					dTimer = setTimeout(() => applyDraftFiles(dc), 60);
 				}
 			});
 		} catch {
@@ -495,18 +656,77 @@ function App({autoSync = true}: {autoSync?: boolean}) {
 		return () => {
 			watcher?.close();
 			clearTimeout(timer);
+			clearTimeout(dTimer);
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [autoSync]);
 
+	const readFileSafe = (p: string): string => {
+		try {
+			return readFileSync(p, 'utf8');
+		} catch {
+			return '';
+		}
+	};
+	const readCost = (card: Card): number | null => {
+		const n = Number(readFileSafe(costPath(card)));
+		return readFileSafe(costPath(card)) !== '' && Number.isFinite(n) ? n : null;
+	};
+
+	// Le watcher a vu bouger un fichier du brouillon actif : on relit celui qui
+	// existe et on met la phase à jour (garde : n'écrase que si c'est la même carte).
+	const applyDraftFiles = (card: Card) => {
+		const same = (s: DraftState | null) =>
+			s !== null && s.card.startTs === card.startTs;
+		if (existsSync(errPath(card))) {
+			setDstate(s =>
+				same(s) ? {...s!, phase: 'échec', err: readFileSafe(errPath(card))} : s,
+			);
+		} else if (existsSync(draftPath(card))) {
+			const body = readFileSafe(draftPath(card));
+			const cost = readCost(card);
+			setDstate(s => (same(s) ? {...s!, phase: 'prêt', body, cost} : s));
+			setFlash('brouillon prêt · collé dans le presse-papier');
+		} else if (existsSync(partPath(card))) {
+			setDstate(s =>
+				same(s)
+					? {...s!, phase: 'rédaction', body: readFileSafe(partPath(card))}
+					: s,
+			);
+		}
+	};
+
+	// b : ouvre la vue draft. Un .md déjà là et pas de force → on le rouvre tel
+	// quel (Q8, garde-fou avant de régénérer) ; sinon on lance la révélation.
+	const startDraft = (card: Card, force: boolean) => {
+		setView('draft');
+		if (!force && existsSync(draftPath(card))) {
+			setDstate({
+				card,
+				phase: 'prêt',
+				body: readFileSafe(draftPath(card)),
+				cost: readCost(card),
+				err: '',
+			});
+			return;
+		}
+		setDstate({card, phase: 'analyse', body: '', cost: null, err: ''});
+		trigger('draft', String(card.startTs));
+	};
+
 	// Valider le lien : convertit (si pas déjà fait) et pose l'url. Vide = on
-	// convertit quand même, sans lien.
+	// convertit quand même, sans lien. En vue draft, la cible est la carte du
+	// brouillon (pas la sélection du tableau).
 	const submitUrl = (value: string) => {
-		if (current) {
-			const wasDone = current.doneAt !== undefined;
-			convert(current.id, Date.now(), value.trim());
+		const target = view === 'draft' ? dstate?.card : current;
+		if (target) {
+			const wasDone = target.doneAt !== undefined;
+			const url = value.trim();
+			convert(target.id, Date.now(), url);
 			reload();
 			setFlash(wasDone ? 'dantotsu lié' : 'clos · +XP');
+			if (url)
+				setDstate(s => (s ? {...s, card: {...s.card, dantotsuUrl: url}} : s));
 		}
 		setDraft('');
 		setMode('nav');
@@ -515,6 +735,15 @@ function App({autoSync = true}: {autoSync?: boolean}) {
 	useInput(
 		(input, key) => {
 			if (input === 'q') return exit();
+			if (view === 'draft') {
+				if (key.escape) setView('table');
+				else if (input === 'r' && dstate) startDraft(dstate.card, true);
+				else if (input === 'c' && dstate) {
+					setDraft(dstate.card.dantotsuUrl ?? '');
+					setMode('input');
+				}
+				return;
+			}
 			if (view !== 'table') {
 				if (key.escape || input === 'h') setView('table');
 				return;
@@ -528,8 +757,7 @@ function App({autoSync = true}: {autoSync?: boolean}) {
 				reload();
 				setFlash('rafraîchi');
 			} else if (input === 'b' && current) {
-				trigger('draft', String(current.startTs));
-				setFlash('rédaction du brouillon… (headless) — ~/.radio');
+				startDraft(current, false);
 			} else if (input === 'c' && current) {
 				setDraft(current.dantotsuUrl ?? '');
 				setMode('input');
@@ -574,6 +802,13 @@ function App({autoSync = true}: {autoSync?: boolean}) {
 					<Receipt
 						card={current}
 						moments={moments}
+						width={width}
+						height={height}
+					/>
+				) : view === 'draft' && dstate ? (
+					<DraftView
+						dstate={dstate}
+						spinner={SPINNER[spin] ?? SPINNER[0]!}
 						width={width}
 						height={height}
 					/>
