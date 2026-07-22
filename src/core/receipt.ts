@@ -37,10 +37,9 @@ function errorMoments(turns: Turn[]): Moment[] {
 		for (const result of turn.results) {
 			if (!result.isError || REJET_RE.test(result.text)) continue; // le rejet est un moment à part
 			const target = byId.get(result.id)?.target ?? '';
-			const key = target;
-			const g = groups.get(key);
+			const g = groups.get(target);
 			if (g) g.count++;
-			else groups.set(key, {ts: turn.ts, count: 1, target});
+			else groups.set(target, {ts: turn.ts, count: 1, target});
 		}
 	}
 
