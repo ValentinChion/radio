@@ -7,7 +7,7 @@
 // « form-filling » que le standard condamne. Les étapes 5-7 restent à l'humain.
 
 import {mkdirSync, writeFileSync} from 'node:fs';
-import {runClaude, claudeResult} from './claude.ts';
+import {runClaude, claudeResult, streamClaude} from './claude.ts';
 import {renderTranscript} from './render.ts';
 import {projectOf, receiptWindow} from './present.ts';
 import {radioDir, radioPath} from './store.ts';
@@ -88,11 +88,65 @@ export function draftDantotsu(
 	return body ? header(card) + body + '\n' : null;
 }
 
+// Le contexte donné au modèle : le crochet mémoire + le signal + la session.
+const heuristicOf = (card: Card): string =>
+	`${card.classification} · ${card.detail} · crochet : ${card.line}`;
+
+export type StreamingDrafter = (
+	heuristic: string,
+	rendered: string,
+	onDelta: (t: string) => void,
+) => Promise<{costUsd: number} | null>;
+
+const defaultStream: StreamingDrafter = (heuristic, rendered, onDelta) =>
+	streamClaude(
+		PROMPT,
+		`--- SIGNAL HEURISTIQUE ---\n${heuristic}\n\n--- SESSION ---\n${rendered}`,
+		'sonnet',
+		onDelta,
+	);
+
+// La version streamée : émet l'en-tête déterministe d'abord (structure immédiate
+// à l'écran), puis relaie les deltas du modèle. Rend le markdown complet (fences
+// retirées) + le coût, ou null. Le corps brut passe par onDelta tel quel — les
+// fences éventuelles ne sont retirées qu'à la fin, sur l'accumulé.
+export async function streamDantotsu(
+	card: Card,
+	turns: Turn[],
+	onDelta: (t: string) => void,
+	say: StreamingDrafter = defaultStream,
+): Promise<{markdown: string; costUsd: number} | null> {
+	const rendered = renderTranscript(
+		receiptWindow(turns, card.startTs, card.endTs),
+	);
+	if (rendered.trim() === '') return null;
+	const head = header(card);
+	onDelta(head);
+	let body = '';
+	const res = await say(heuristicOf(card), rendered, t => {
+		body += t;
+		onDelta(t);
+	});
+	if (!res || body.trim() === '') return null;
+	return {markdown: head + stripFences(body) + '\n', costUsd: res.costUsd};
+}
+
 // Le brouillon se range à plat dans ~/.radio, un fichier par friction. Le TUI
 // (qui surveille ce dossier) signale qu'il est prêt ; l'humain le colle dans Notion.
 export function draftPath(card: Card): string {
 	return radioPath(`dantotsu-${card.kind}-${card.startTs}.md`);
 }
+
+// Les compagnons du brouillon pendant sa fabrication. La PHASE se déduit de leur
+// présence (pas de fichier d'état) : `.part` seul → en cours ; `.md` → prêt ;
+// `.err` → échec. Le TUI surveille ~/.radio et lit celui qui existe.
+export const partPath = (card: Card): string => draftPath(card) + '.part';
+export const errPath = (card: Card): string =>
+	radioPath(`dantotsu-${card.kind}-${card.startTs}.err`);
+// ponytail: le coût dans un sidecar plutôt que dans le .md — un fichier de plus,
+// mais le .md reste propre à coller dans Notion.
+export const costPath = (card: Card): string =>
+	radioPath(`dantotsu-${card.kind}-${card.startTs}.cost`);
 
 export function saveDraft(card: Card, markdown: string): string {
 	mkdirSync(radioDir(), {recursive: true});
