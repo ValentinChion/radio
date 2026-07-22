@@ -1,8 +1,14 @@
 # radio — la vue « révélation » (brouillon de dantotsu en direct)
 
 **Date** : 2026-07-21
-**Statut** : conçu, **non implémenté** — à faire plus tard
+**Statut** : implémenté (`core/claude.ts`, `core/dantotsu.ts`, `core/present.ts`,
+`ui/app.tsx`, `cli.ts`), testé
 **Suite de** : `2026-07-17-radio-design.md`, `2026-07-21-radio-score.md`
+
+> Note d'implémentation : l'en-tête déterministe est émis dès le départ (structure
+> immédiate), donc la phase visible passe vite en `rédaction` ; le spinner couvre
+> le thinking du modèle (~20-30 s sur les cartes complexes) avant que le corps ne
+> se grave. Conforme à Q3-A — pas d'écran mort.
 
 ## Le problème
 
