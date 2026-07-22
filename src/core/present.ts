@@ -129,17 +129,27 @@ export function draftSteps(phase: DraftPhase): Step[] {
 	}));
 }
 
-// Le bas d'un texte qui grossit, coupé à la largeur : on colle à la queue (comme
-// un log) pour ne jamais faire défiler l'écran. `hidden` = combien de lignes
-// passent au-dessus du cadre (le contenu complet est sur disque + presse-papier).
-export function tailLines(
+// Une fenêtre de `capacity` lignes dans un texte, coupée à la largeur. `fromTop`
+// est le rang de la première ligne montrée (borné) : pendant le stream on passe
+// +∞ pour coller à la queue (auto-follow, comme un log) ; une fois prêt, on passe
+// la position de scroll pour lire du haut. `above`/`below` = ce qui déborde du
+// cadre, de chaque côté.
+export function windowText(
 	text: string,
 	capacity: number,
 	width: number,
-): {lines: string[]; hidden: number} {
+	fromTop = Number.MAX_SAFE_INTEGER,
+): {lines: string[]; above: number; below: number} {
 	const all = text.split('\n');
 	if (all.length > 0 && all[all.length - 1] === '') all.pop(); // le flux finit par \n
 	const lines = all.map(l => clip(l, width));
-	if (capacity <= 0 || lines.length <= capacity) return {lines, hidden: 0};
-	return {lines: lines.slice(-capacity), hidden: lines.length - capacity};
+	if (capacity <= 0 || lines.length <= capacity)
+		return {lines, above: 0, below: 0};
+	const maxTop = lines.length - capacity;
+	const top = Math.min(Math.max(0, fromTop), maxTop);
+	return {
+		lines: lines.slice(top, top + capacity),
+		above: top,
+		below: maxTop - top,
+	};
 }
