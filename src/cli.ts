@@ -4,11 +4,25 @@
 // launchd le force, il n'a ni humain ni terminal.
 
 import {spawnSync} from 'node:child_process';
+import {
+	createWriteStream,
+	mkdirSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs';
 import {sync} from './core/sync.ts';
 import {audit, saveAudit} from './core/audit.ts';
 import {loadCards} from './core/cards.ts';
 import {readTranscript} from './core/transcript.ts';
-import {draftDantotsu, saveDraft} from './core/dantotsu.ts';
+import {radioDir} from './core/store.ts';
+import {
+	streamDantotsu,
+	draftPath,
+	partPath,
+	errPath,
+	costPath,
+} from './core/dantotsu.ts';
 
 if (process.argv[2] === 'sync') {
 	const r = sync();
@@ -31,21 +45,38 @@ if (process.argv[2] === 'sync') {
 		process.exit(1);
 	}
 
-	const markdown = draftDantotsu(card, readTranscript(card.transcript));
-	if (!markdown) {
+	// On streame les deltas dans le .part (que le TUI tail), puis on range :
+	// succès → réécrit propre + rename atomique en .md + coût dans .cost ; échec
+	// → un .err avec la raison. La phase se lit à la présence de ces fichiers.
+	mkdirSync(radioDir(), {recursive: true});
+	rmSync(errPath(card), {force: true}); // efface un échec précédent
+	const part = createWriteStream(partPath(card));
+	const res = await streamDantotsu(card, readTranscript(card.transcript), t =>
+		part.write(t),
+	);
+	await new Promise<void>(r => part.end(r));
+
+	if (!res) {
+		writeFileSync(
+			errPath(card),
+			'claude injoignable ou session illisible — brouillon non écrit.',
+		);
+		rmSync(partPath(card), {force: true});
 		console.error('échec de la rédaction du brouillon');
 		process.exit(1);
 	}
 
-	const path = saveDraft(card, markdown);
+	writeFileSync(partPath(card), res.markdown); // réécrit propre (fences retirées)
+	writeFileSync(costPath(card), String(res.costUsd));
+	renameSync(partPath(card), draftPath(card)); // atomique : un seul event de création
 	// Presse-papier sur macOS (best-effort) : le dantotsu est prêt à coller.
 	try {
-		spawnSync('pbcopy', {input: markdown});
+		spawnSync('pbcopy', {input: res.markdown});
 	} catch {
 		/* pas de pbcopy — le fichier suffit */
 	}
 
-	console.log(`brouillon écrit : ${path}`);
+	console.log(`brouillon écrit : ${draftPath(card)}`);
 } else {
 	const {startTui} = await import('./ui/app.tsx');
 	startTui();
