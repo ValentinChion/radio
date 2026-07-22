@@ -7,7 +7,9 @@ import {
 	draftDantotsu,
 	draftPath,
 	saveDraft,
+	streamDantotsu,
 	type Drafter,
+	type StreamingDrafter,
 } from '../src/core/dantotsu.ts';
 import type {Card} from '../src/core/cards.ts';
 import type {Turn} from '../src/core/transcript.ts';
@@ -61,6 +63,36 @@ test('pas de session à montrer → pas de brouillon (plutôt que du vide)', () 
 		),
 		null,
 	);
+});
+
+test('streamDantotsu : en-tête d’abord, deltas relayés, fences retirées, coût rendu', async () => {
+	const seen: string[] = [];
+	// le modèle emballe sa réponse dans des fences — elles doivent disparaître du final
+	const stub: StreamingDrafter = (_h, _r, onDelta) => {
+		onDelta('```markdown\n');
+		onDelta('## 1. Défaut\ncorps');
+		onDelta('\n```');
+		return Promise.resolve({costUsd: 0.02});
+	};
+
+	const res = await streamDantotsu(card(), turns, t => seen.push(t), stub)!;
+	assert.ok(res);
+	// l'en-tête déterministe est le tout premier delta (structure immédiate)
+	assert.match(seen[0]!, /# 🎓 Dantotsu — la garde de resize Ink/);
+	// le markdown final porte l'en-tête + le corps SANS les fences
+	assert.match(res!.markdown, /## 1\. Défaut\ncorps/);
+	assert.doesNotMatch(res!.markdown, /```/);
+	assert.equal(res!.costUsd, 0.02);
+});
+
+test('streamDantotsu : corps vide ou appel raté → pas de brouillon', async () => {
+	const empty: StreamingDrafter = () => Promise.resolve({costUsd: 0});
+	assert.equal(await streamDantotsu(card(), turns, () => {}, empty), null);
+	const dead: StreamingDrafter = (_h, _r, onDelta) => {
+		onDelta('du corps');
+		return Promise.resolve(null); // claude injoignable
+	};
+	assert.equal(await streamDantotsu(card(), turns, () => {}, dead), null);
 });
 
 test('saveDraft écrit un fichier par friction dans ~/.radio', () => {

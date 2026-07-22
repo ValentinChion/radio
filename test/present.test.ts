@@ -4,9 +4,11 @@ import {
 	ago,
 	clip,
 	densityBar,
+	draftSteps,
 	glyph,
 	projectOf,
 	rankCards,
+	tailLines,
 	viewport,
 } from '../src/core/present.ts';
 import type {Card} from '../src/core/cards.ts';
@@ -91,4 +93,31 @@ test('projectOf : le dossier de transcript devient un nom de projet lisible', ()
 		projectOf('/x/-Users-val-src-b2b-portal-pro/abc.jsonl'),
 		'src/b2b/portal/pro',
 	);
+});
+
+test('draftSteps : l’étape active avance, prêt clôt tout, échec est terminal', () => {
+	const state = (p: Parameters<typeof draftSteps>[0]) =>
+		draftSteps(p).map(s => s.state);
+	assert.deepEqual(state('analyse'), ['active', 'pending', 'pending']);
+	assert.deepEqual(state('rédaction'), ['done', 'active', 'pending']);
+	assert.deepEqual(state('prêt'), ['done', 'done', 'done']);
+	const fail = draftSteps('échec');
+	assert.deepEqual(
+		fail.map(s => s.state),
+		['done', 'failed'],
+	);
+	assert.equal(fail[1]!.label, 'échec');
+});
+
+test('tailLines : colle à la queue, coupe à la largeur, compte le caché', () => {
+	const body = 'a\nb\nc\nd\ne\n'; // le flux finit par \n → pas de ligne vide
+	assert.deepEqual(tailLines(body, 2, 10), {lines: ['d', 'e'], hidden: 3});
+	assert.deepEqual(tailLines(body, 10, 10), {
+		lines: ['a', 'b', 'c', 'd', 'e'],
+		hidden: 0,
+	});
+	// chaque ligne est coupée à la largeur (jamais de retour à la ligne)
+	const {lines} = tailLines('x'.repeat(20), 5, 8);
+	assert.equal(lines[0]!.length, 8);
+	assert.match(lines[0]!, /…$/);
 });
