@@ -41,7 +41,7 @@ un coût. La même vue sert de **visualiseur** du brouillon déjà fait et de
 | Q4 | Surface | **Vue plein écran** cohérente avec `receipt`/`health`. Fil `analyse ▸ rédaction ▸ prêt`. `échap` revient à la table, la rédaction continue en fond. |
 | Q5 | Échec | **État `échec` visible et persistant.** L'enfant sort ≠ 0 et laisse un marqueur ; le TUI l'affiche jusqu'à `b` (réessayer) ou `échap`. Le contrat « échoue en silence » ne vaut que pour le sync launchd. |
 | Q6 | Coût | **Affiché tel quel** (`$0.0123`), comme `sync`/`audit`. C'est du **quota Max, pas des euros** (`subscriptionEnv()` retire `ANTHROPIC_API_KEY`) : chiffre notionnel « ce que ça aurait coûté en API ». |
-| Q7 | Débordement | **Auto-follow, pas de scroll manuel.** On colle au bas pendant l'écriture ; un liseré « ⋮ N lignes plus haut » quand ça déborde. Le contenu complet est sur disque + presse-papier. |
+| Q7 | Débordement | **Auto-follow pendant le stream** (on colle au bas), puis **scroll `↑↓` une fois prêt** pour lire en entier ; liserés « ⋮ N plus haut / plus bas ». Ajouté après coup (le Q7-B différé) : lire dans le TUI était un vrai besoin. Copie explicite `y` (pbcopy) — le presse-papier n'est plus garanti quand on **rouvre** un brouillon — et le chemin du `.md` affiché pour l'ouvrir ailleurs. |
 | Q8 | Brouillon déjà là | **`b` ouvre l'existant** (lu du disque, pas de régénération) avec un garde-fou « déjà révélé · `r` re-révéler ». `r` seul régénère. Si `dantotsuUrl` posé : liseré `⇢ déjà lié`. |
 
 ## Le langage visuel
@@ -206,6 +206,4 @@ le `.tsx` ne fait que `<Text>` :
 ## Hors périmètre (YAGNI, à rouvrir si besoin)
 
 - Création automatique de la page Notion (Q1-B).
-- Scroll manuel dans la plaque (Q7-B) — le fichier + presse-papier portent le
-  contenu complet.
 - Trace de thinking du modèle (Q3-B).
