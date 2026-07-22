@@ -1,7 +1,7 @@
 // Le négatoscope : on y regarde la radio de sa semaine. Couche Ink mince —
 // tout le calcul est dans core/present.ts, core/score.ts, core/render.ts.
 
-import {spawn} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, watch} from 'node:fs';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {Box, Text, useApp, useInput, useStdout, render} from 'ink';
@@ -22,8 +22,8 @@ import {
 	projectOf,
 	rankCards,
 	receiptWindow,
-	tailLines,
 	viewport,
+	windowText,
 	type DraftPhase,
 	type Row,
 	type Step,
@@ -424,18 +424,32 @@ function StepFil({steps, spinner}: {steps: Step[]; spinner: string}) {
 function DraftView({
 	dstate,
 	spinner,
+	scroll,
 	width,
 	height,
 }: {
 	dstate: DraftState;
 	spinner: string;
+	scroll: number;
 	width: number;
 	height: number;
 }) {
 	const {card, phase, body, cost, err} = dstate;
-	// Cadre fixe autour de la plaque : bandeau + filet + étapes + bordures + pied.
-	const cap = Math.max(3, height - 13);
-	const {lines, hidden} = tailLines(body, cap, width - 2);
+	// Cadre fixe autour de la plaque (bandeau, filet, étapes, marges, repères
+	// haut/bas, bordures, chemin, pied) = 17 lignes ; +1 de rab pour que la vue
+	// n'atteigne JAMAIS la hauteur exacte du terminal — sinon il défile et le
+	// bandeau part en laissant des fantômes.
+	const cap = Math.max(3, height - 18);
+	// Pendant le stream on colle à la queue (défaut +∞) ; une fois prêt, on lit à
+	// la position de scroll (du haut). Largeur interne de la plaque = width − 4
+	// (bordure 2 + paddingX 2) : clipper plus large ferait wrapper les lignes
+	// longues, la vue grandirait et l'écran défilerait (le fantôme du bandeau).
+	const {lines, above, below} = windowText(
+		body,
+		cap,
+		width - 4,
+		phase === 'prêt' ? scroll : undefined,
+	);
 	const meta = `${projectOf(card.transcript)} · densité ${Math.round(
 		card.score ?? 0,
 	)} · ${ago(card.startTs, Date.now())}`;
@@ -473,37 +487,47 @@ function DraftView({
 					</Text>
 				</Box>
 			) : (
-				<Box
-					marginTop={1}
-					flexDirection="column"
-					paddingX={1}
-					width={width}
-					borderStyle="round"
-					borderColor={FILM.chrome}
-				>
-					{hidden > 0 ? (
+				<>
+					<Box
+						marginTop={1}
+						flexDirection="column"
+						paddingX={1}
+						width={width}
+						borderStyle="round"
+						borderColor={FILM.chrome}
+					>
 						<Text color={FILM.chrome}>
-							⋮ {hidden} ligne{hidden > 1 ? 's' : ''} plus haut
+							{above > 0 ? `⋮ ${above} plus haut` : ' '}
+						</Text>
+						{lines.length === 0 ? (
+							<Text color={FILM.dim}>analyse de la session…</Text>
+						) : (
+							lines.map((l, i) => (
+								<Box key={i}>
+									<Text
+										color={l.startsWith('>') ? FILM.dim : FILM.signal}
+										bold={l.startsWith('##')}
+									>
+										{l}
+									</Text>
+									{i === lines.length - 1 &&
+									phase === 'rédaction' &&
+									below === 0 ? (
+										<Text color={FILM.accent}>▏</Text>
+									) : null}
+								</Box>
+							))
+						)}
+						<Text color={FILM.chrome}>
+							{below > 0 ? `⋮ ${below} plus bas` : ' '}
+						</Text>
+					</Box>
+					{phase === 'prêt' ? (
+						<Text color={FILM.dim}>
+							{clip(`brouillon : ${draftPath(card)}`, width)}
 						</Text>
 					) : null}
-					{lines.length === 0 ? (
-						<Text color={FILM.dim}>analyse de la session…</Text>
-					) : (
-						lines.map((l, i) => (
-							<Box key={i}>
-								<Text
-									color={l.startsWith('>') ? FILM.dim : FILM.signal}
-									bold={l.startsWith('##')}
-								>
-									{l}
-								</Text>
-								{i === lines.length - 1 && phase === 'rédaction' ? (
-									<Text color={FILM.accent}>▏</Text>
-								) : null}
-							</Box>
-						))
-					)}
-				</Box>
+				</>
 			)}
 		</Box>
 	);
@@ -522,7 +546,7 @@ function Footer({
 		view === 'table'
 			? '↑↓ · ⏎ reçu · b brouillon · c clore · h santé · s/a jobs · r ↻ · q ✕'
 			: view === 'draft'
-				? 'r régénère · c lier · échap retour · q ✕'
+				? '↑↓ lire · y copier · c lier · r régénère · échap retour · q ✕'
 				: 'échap retour · q ✕';
 	return (
 		<Box marginTop={1} flexDirection="column">
@@ -580,6 +604,7 @@ function App({autoSync = true}: {autoSync?: boolean}) {
 	const [draft, setDraft] = useState('');
 	const [dstate, setDstate] = useState<DraftState | null>(null);
 	const [spin, setSpin] = useState(0);
+	const [scroll, setScroll] = useState(0); // lecture de la plaque, une fois prête
 	// Le watcher est monté une fois ; il lit le brouillon actif via ce ref, jamais
 	// via une closure figée sur le premier render.
 	const dstateRef = useRef<DraftState | null>(null);
@@ -668,6 +693,13 @@ function App({autoSync = true}: {autoSync?: boolean}) {
 			return '';
 		}
 	};
+	const copyToClipboard = (text: string) => {
+		try {
+			spawnSync('pbcopy', {input: text});
+		} catch {
+			/* pas de pbcopy — le fichier reste la source */
+		}
+	};
 	const readCost = (card: Card): number | null => {
 		const n = Number(readFileSafe(costPath(card)));
 		return readFileSafe(costPath(card)) !== '' && Number.isFinite(n) ? n : null;
@@ -700,6 +732,7 @@ function App({autoSync = true}: {autoSync?: boolean}) {
 	// quel (Q8, garde-fou avant de régénérer) ; sinon on lance la révélation.
 	const startDraft = (card: Card, force: boolean) => {
 		setView('draft');
+		setScroll(0); // on relit toujours du haut
 		if (!force && existsSync(draftPath(card))) {
 			setDstate({
 				card,
@@ -737,7 +770,18 @@ function App({autoSync = true}: {autoSync?: boolean}) {
 			if (input === 'q') return exit();
 			if (view === 'draft') {
 				if (key.escape) setView('table');
-				else if (input === 'r' && dstate) startDraft(dstate.card, true);
+				else if (key.upArrow) setScroll(s => Math.max(0, s - 1));
+				else if (key.downArrow)
+					setScroll(s =>
+						Math.min(
+							s + 1,
+							Math.max(0, (dstate?.body.split('\n').length ?? 1) - 1),
+						),
+					);
+				else if (input === 'y' && dstate) {
+					copyToClipboard(dstate.body);
+					setFlash('copié dans le presse-papier');
+				} else if (input === 'r' && dstate) startDraft(dstate.card, true);
 				else if (input === 'c' && dstate) {
 					setDraft(dstate.card.dantotsuUrl ?? '');
 					setMode('input');
@@ -809,6 +853,7 @@ function App({autoSync = true}: {autoSync?: boolean}) {
 					<DraftView
 						dstate={dstate}
 						spinner={SPINNER[spin] ?? SPINNER[0]!}
+						scroll={scroll}
 						width={width}
 						height={height}
 					/>
