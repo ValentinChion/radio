@@ -132,6 +132,16 @@ export function readTranscript(path: string): Turn[] {
 	}
 }
 
+// Un index des appels d'outil par leur id. Un `tool_result` ne porte que l'id
+// de l'appel qui l'a produit ; pour retrouver sa cible (le fichier, la commande)
+// il faut cet index. Les détecteurs d'erreurs et le reçu en ont tous deux
+// besoin — un seul endroit qui le construit.
+export function toolUsesById(turns: Turn[]): Map<string, ToolUse> {
+	const byId = new Map<string, ToolUse>();
+	for (const turn of turns) for (const use of turn.uses) byId.set(use.id, use);
+	return byId;
+}
+
 export type TranscriptFile = {
 	path: string;
 	project: string;

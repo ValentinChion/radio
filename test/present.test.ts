@@ -6,6 +6,7 @@ import {
 	densityBar,
 	draftSteps,
 	glyph,
+	hhmm,
 	projectOf,
 	rankCards,
 	tailLines,
@@ -68,6 +69,12 @@ test('ago : humain et court', () => {
 	assert.equal(ago(daysAgo(1), NOW), 'hier');
 	assert.equal(ago(daysAgo(3), NOW), 'il y a 3 j');
 	assert.equal(ago(daysAgo(14), NOW), 'il y a 2 sem');
+});
+
+test('hhmm : heure et minute zéro-paddées', () => {
+	assert.equal(hhmm(Date.parse('2026-07-21T09:05:00')), '09:05');
+	assert.equal(hhmm(Date.parse('2026-07-21T23:59:00')), '23:59');
+	assert.equal(hhmm(Date.parse('2026-07-21T00:00:00')), '00:00');
 });
 
 test('clip : ne dépasse jamais la largeur, ajoute … si coupé', () => {

@@ -5,7 +5,7 @@
 // modèle reçoit la fenêtre seule et rend une ligne — un crochet dans la
 // mémoire, pas un rapport.
 
-import {runClaude} from './claude.ts';
+import {runClaude, claudeResult} from './claude.ts';
 import {renderTranscript} from './render.ts';
 import {window} from './heuristics.ts';
 import type {Signal} from './heuristics.ts';
@@ -48,23 +48,20 @@ export function articulate(
 // Le modèle bavarde, préface, ou rend du JSON malformé. Rien de tout ça ne doit
 // tuer un passage — et une ligne qu'on n'a pas su lire vaut mieux qu'une ligne
 // inventée : on rend null, la friction reste au tableau sans être nommée.
+// L'extraction texte+coût du JSON `claude -p` est partagée avec l'audit et le
+// dantotsu (`claudeResult`) : ici on ne fait que lire la ligne au-dessus.
 export function parseArticulation(raw: string): Articulation | null {
-	let text = '';
-	let costUsd = 0;
-	try {
-		const parsed = JSON.parse(raw);
-		text = String(parsed?.result ?? '');
-		costUsd = Number(parsed?.total_cost_usd ?? 0);
-	} catch {
-		return null;
-	}
+	const result = claudeResult(raw);
+	if (!result) return null;
 
-	const match = /^\s*(dantotsu|am[ée]lioration)\s*\|\s*(.+)$/im.exec(text);
+	const match = /^\s*(dantotsu|am[ée]lioration)\s*\|\s*(.+)$/im.exec(
+		result.text,
+	);
 	if (!match) return null;
 
 	return {
 		kind: match[1]!.toLowerCase().startsWith('d') ? 'dantotsu' : 'amélioration',
 		line: match[2]!.trim().slice(0, 120),
-		costUsd: Number.isFinite(costUsd) ? costUsd : 0,
+		costUsd: result.costUsd,
 	};
 }
