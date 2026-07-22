@@ -105,3 +105,41 @@ export const projectOf = (transcript: string): string => {
 	const parent = transcript.split('/').at(-2) ?? '';
 	return parent.replace(/^-Users-[^-]+-/, '').replace(/-/g, '/');
 };
+
+// La révélation d'un brouillon : la plaque se développe en trois temps. `échec`
+// est un état terminal à part — l'analyse a eu lieu, la rédaction a cassé.
+export type DraftPhase = 'analyse' | 'rédaction' | 'prêt' | 'échec';
+
+export type Step = {
+	label: string;
+	state: 'done' | 'active' | 'pending' | 'failed';
+};
+
+export function draftSteps(phase: DraftPhase): Step[] {
+	if (phase === 'échec')
+		return [
+			{label: 'analyse', state: 'done'},
+			{label: 'échec', state: 'failed'},
+		];
+	const order = ['analyse', 'rédaction', 'prêt'] as const;
+	const done = phase === 'prêt' ? order.length : order.indexOf(phase);
+	return order.map((label, i) => ({
+		label,
+		state: i < done ? 'done' : i === done ? 'active' : 'pending',
+	}));
+}
+
+// Le bas d'un texte qui grossit, coupé à la largeur : on colle à la queue (comme
+// un log) pour ne jamais faire défiler l'écran. `hidden` = combien de lignes
+// passent au-dessus du cadre (le contenu complet est sur disque + presse-papier).
+export function tailLines(
+	text: string,
+	capacity: number,
+	width: number,
+): {lines: string[]; hidden: number} {
+	const all = text.split('\n');
+	if (all.length > 0 && all[all.length - 1] === '') all.pop(); // le flux finit par \n
+	const lines = all.map(l => clip(l, width));
+	if (capacity <= 0 || lines.length <= capacity) return {lines, hidden: 0};
+	return {lines: lines.slice(-capacity), hidden: lines.length - capacity};
+}
