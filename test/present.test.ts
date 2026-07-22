@@ -8,8 +8,8 @@ import {
 	glyph,
 	projectOf,
 	rankCards,
-	tailLines,
 	viewport,
+	windowText,
 } from '../src/core/present.ts';
 import type {Card} from '../src/core/cards.ts';
 
@@ -109,15 +109,34 @@ test('draftSteps : l’étape active avance, prêt clôt tout, échec est termin
 	assert.equal(fail[1]!.label, 'échec');
 });
 
-test('tailLines : colle à la queue, coupe à la largeur, compte le caché', () => {
+test('windowText : auto-follow colle à la queue, le scroll lit du haut', () => {
 	const body = 'a\nb\nc\nd\ne\n'; // le flux finit par \n → pas de ligne vide
-	assert.deepEqual(tailLines(body, 2, 10), {lines: ['d', 'e'], hidden: 3});
-	assert.deepEqual(tailLines(body, 10, 10), {
-		lines: ['a', 'b', 'c', 'd', 'e'],
-		hidden: 0,
+	// +∞ par défaut → la queue (pendant le stream)
+	assert.deepEqual(windowText(body, 2, 10), {
+		lines: ['d', 'e'],
+		above: 3,
+		below: 0,
 	});
-	// chaque ligne est coupée à la largeur (jamais de retour à la ligne)
-	const {lines} = tailLines('x'.repeat(20), 5, 8);
+	// fromTop=0 → le haut ; below indique ce qui reste dessous
+	assert.deepEqual(windowText(body, 2, 10, 0), {
+		lines: ['a', 'b'],
+		above: 0,
+		below: 3,
+	});
+	// scroll au milieu
+	assert.deepEqual(windowText(body, 2, 10, 1), {
+		lines: ['b', 'c'],
+		above: 1,
+		below: 2,
+	});
+	// tout tient → pas de débordement
+	assert.deepEqual(windowText(body, 10, 10, 0), {
+		lines: ['a', 'b', 'c', 'd', 'e'],
+		above: 0,
+		below: 0,
+	});
+	// chaque ligne coupée à la largeur (jamais de retour à la ligne)
+	const {lines} = windowText('x'.repeat(20), 5, 8, 0);
 	assert.equal(lines[0]!.length, 8);
 	assert.match(lines[0]!, /…$/);
 });

@@ -73,3 +73,36 @@ test('sur du vrai JSONL : ne plante pas, produit du texte', () => {
 	assert.match(out, /vous: salut/);
 	assert.match(out, /· Bash npm test/);
 });
+
+test('le code des edits : capturé sur demande, rendu sur demande, jamais par défaut', () => {
+	const raw = JSON.stringify({
+		type: 'assistant',
+		timestamp: '2026-07-17T09:00:00Z',
+		message: {
+			content: [
+				{
+					type: 'tool_use',
+					id: 'e',
+					name: 'Edit',
+					input: {
+						file_path: '/src/client.test.ts',
+						old_string: 'expect(mock.calls[0])',
+						new_string: 'expect(mock.lastCall)',
+					},
+				},
+			],
+		},
+	});
+
+	// par défaut : rien du code (chemin chaud de la détection, mémoire préservée)
+	assert.equal(parseTranscript(raw)[0]!.uses[0]!.code, undefined);
+	// même capturé, le rendu compact ne le montre pas
+	const rich = parseTranscript(raw, {withCode: true});
+	assert.match(rich[0]!.uses[0]!.code!, /mock\.calls\[0\]/);
+	assert.doesNotMatch(renderTranscript(rich), /mock\.calls/);
+	// avec {code: true} : le diff avant → après apparaît
+	const out = renderTranscript(rich, {code: true});
+	assert.match(out, /avant:/);
+	assert.match(out, /mock\.calls\[0\]/);
+	assert.match(out, /mock\.lastCall/);
+});
