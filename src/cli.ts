@@ -51,8 +51,10 @@ if (process.argv[2] === 'sync') {
 	mkdirSync(radioDir(), {recursive: true});
 	rmSync(errPath(card), {force: true}); // efface un échec précédent
 	const part = createWriteStream(partPath(card));
-	const res = await streamDantotsu(card, readTranscript(card.transcript), t =>
-		part.write(t),
+	const res = await streamDantotsu(
+		card,
+		readTranscript(card.transcript, {withCode: true}), // le brouillon a besoin du code
+		t => part.write(t),
 	);
 	await new Promise<void>(r => part.end(r));
 
