@@ -11,6 +11,7 @@ export type ToolUse = {
 	id: string;
 	name: string;
 	target: string; // fichier édité/lu, ou commande bash — '' si sans objet
+	code?: string; // le diff/contenu réel — capturé seulement à la demande (dantotsu)
 };
 
 export type ToolResult = {
@@ -39,6 +40,33 @@ function targetOf(name: string, input: Record<string, unknown>): string {
 	if (typeof command === 'string') return command;
 	const pattern = input['pattern'];
 	if (typeof pattern === 'string') return pattern;
+	return '';
+}
+
+// Le code réel d'un appel d'outil : le diff d'un Edit, le contenu d'un Write.
+// Coûteux en mémoire sur tout un transcript → jamais capturé par défaut, seulement
+// pour le brouillon de dantotsu (qui a besoin de voir le code, pas juste le nom
+// du fichier). Tronqué : on veut l'exemple, pas le fichier entier.
+function codeOf(name: string, input: Record<string, unknown>): string {
+	const cut = (v: unknown, n: number): string =>
+		typeof v === 'string' ? (v.length > n ? v.slice(0, n) + '\n…' : v) : '';
+	if (name === 'Edit' || name === 'Update') {
+		const before = cut(input['old_string'], 600);
+		const after = cut(input['new_string'], 600);
+		return before || after ? `avant:\n${before}\naprès:\n${after}` : '';
+	}
+	if (name === 'MultiEdit' && Array.isArray(input['edits'])) {
+		return (input['edits'] as Array<Record<string, unknown>>)
+			.map(
+				(e, i) =>
+					`edit ${i + 1} avant:\n${cut(e?.['old_string'], 300)}\naprès:\n${cut(e?.['new_string'], 300)}`,
+			)
+			.join('\n');
+	}
+	if (name === 'Write' || name === 'Create') {
+		const content = cut(input['content'], 800);
+		return content ? `contenu:\n${content}` : '';
+	}
 	return '';
 }
 
@@ -72,7 +100,10 @@ function isNoise(text: string): boolean {
 	return NOISE_PREFIXES.some(p => t.startsWith(p));
 }
 
-export function parseTranscript(raw: string): Turn[] {
+export function parseTranscript(
+	raw: string,
+	opts: {withCode?: boolean} = {},
+): Turn[] {
 	const turns: Turn[] = [];
 	for (const line of raw.split('\n')) {
 		if (line.trim() === '') continue;
@@ -96,10 +127,13 @@ export function parseTranscript(raw: string): Turn[] {
 		if (Array.isArray(content)) {
 			for (const block of content) {
 				if (block?.type === 'tool_use' && typeof block.name === 'string') {
+					const input = block.input ?? {};
+					const code = opts.withCode ? codeOf(block.name, input) : '';
 					uses.push({
 						id: String(block.id ?? ''),
 						name: block.name,
-						target: targetOf(block.name, block.input ?? {}),
+						target: targetOf(block.name, input),
+						...(code ? {code} : {}),
 					});
 				} else if (block?.type === 'tool_result') {
 					results.push({
@@ -124,9 +158,12 @@ export function parseTranscript(raw: string): Turn[] {
 	return turns.sort((a, b) => a.ts - b.ts);
 }
 
-export function readTranscript(path: string): Turn[] {
+export function readTranscript(
+	path: string,
+	opts: {withCode?: boolean} = {},
+): Turn[] {
 	try {
-		return parseTranscript(readFileSync(path, 'utf8'));
+		return parseTranscript(readFileSync(path, 'utf8'), opts);
 	} catch {
 		return [];
 	}

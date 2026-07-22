@@ -28,6 +28,7 @@ const shortTarget = (name: string, target: string) => {
 export type RenderOptions = {
 	prose?: number; // longueur max d'un bloc de prose
 	error?: number; // longueur max d'un message d'erreur
+	code?: boolean; // émettre le diff/contenu des edits (si capturé) — pour le dantotsu
 };
 
 export function renderTranscript(
@@ -46,6 +47,8 @@ export function renderTranscript(
 		for (const use of turn.uses) {
 			const t = shortTarget(use.name, use.target);
 			lines.push(`         · ${use.name}${t ? ` ${t}` : ''}`);
+			if (options.code && use.code)
+				for (const l of use.code.split('\n')) lines.push(`           | ${l}`);
 		}
 
 		for (const result of turn.results) {
